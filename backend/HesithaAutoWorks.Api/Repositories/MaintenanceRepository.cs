@@ -43,15 +43,34 @@ public sealed class MaintenanceRepository : IMaintenanceRepository
                 OdometerReading,
                 MaintenanceDate,
                 MaintenanceDescription,
+                TotalAmount,
                 CreatedAt,
                 UpdatedAt
             FROM dbo.VehicleMaintenance
             WHERE Id = @Id;
+
+            SELECT
+                Id,
+                Category,
+                Description,
+                Amount
+            FROM dbo.MaintenanceBillItems
+            WHERE MaintenanceId = @Id
+            ORDER BY Id ASC;
             """;
 
         using var connection = _connectionFactory.CreateConnection();
         var command = new CommandDefinition(sql, new { Id = id }, cancellationToken: cancellationToken);
-        return await connection.QuerySingleOrDefaultAsync<MaintenanceDetailDto>(command);
+
+        using var multi = await connection.QueryMultipleAsync(command);
+        var record = await multi.ReadSingleOrDefaultAsync<MaintenanceDetailDto>();
+        if (record is null)
+        {
+            return null;
+        }
+
+        record.BillItems = (await multi.ReadAsync<BillItemDto>()).AsList();
+        return record;
     }
 
     public async Task<IReadOnlyList<MaintenanceDetailDto>> GetByVehicleNumberAsync(
@@ -68,6 +87,7 @@ public sealed class MaintenanceRepository : IMaintenanceRepository
                 OdometerReading,
                 MaintenanceDate,
                 MaintenanceDescription,
+                TotalAmount,
                 CreatedAt,
                 UpdatedAt
             FROM dbo.VehicleMaintenance
@@ -89,14 +109,15 @@ public sealed class MaintenanceRepository : IMaintenanceRepository
         CreateMaintenanceRequest request,
         CancellationToken cancellationToken = default)
     {
-        const string sql = """
+        const string insertHeaderSql = """
             INSERT INTO dbo.VehicleMaintenance
             (
                 VehicleNumber,
                 CustomerName,
                 OdometerReading,
                 MaintenanceDate,
-                MaintenanceDescription
+                MaintenanceDescription,
+                TotalAmount
             )
             OUTPUT
                 INSERTED.Id,
@@ -105,6 +126,7 @@ public sealed class MaintenanceRepository : IMaintenanceRepository
                 INSERTED.OdometerReading,
                 INSERTED.MaintenanceDate,
                 INSERTED.MaintenanceDescription,
+                INSERTED.TotalAmount,
                 INSERTED.CreatedAt,
                 INSERTED.UpdatedAt
             VALUES
@@ -113,22 +135,84 @@ public sealed class MaintenanceRepository : IMaintenanceRepository
                 @CustomerName,
                 @OdometerReading,
                 @MaintenanceDate,
-                @MaintenanceDescription
+                @MaintenanceDescription,
+                @TotalAmount
             );
             """;
 
-        var parameters = new
+        const string insertItemSql = """
+            INSERT INTO dbo.MaintenanceBillItems
+            (
+                MaintenanceId,
+                Category,
+                Description,
+                Amount
+            )
+            OUTPUT
+                INSERTED.Id,
+                INSERTED.Category,
+                INSERTED.Description,
+                INSERTED.Amount
+            VALUES
+            (
+                @MaintenanceId,
+                @Category,
+                @Description,
+                @Amount
+            );
+            """;
+
+        var billItems = request.BillItems ?? new List<BillItemRequest>();
+        decimal totalAmount = billItems.Sum(i => i.Amount);
+        string description = BuildMaintenanceDescription(request.MaintenanceDescription, billItems);
+
+        var headerParams = new
         {
             VehicleNumber = NormalizeForDisplay(request.VehicleNumber),
             CustomerName = request.CustomerName.Trim(),
             OdometerReading = request.OdometerReading!.Value,
             MaintenanceDate = request.MaintenanceDate!.Value.Date,
-            MaintenanceDescription = request.MaintenanceDescription.Trim()
+            MaintenanceDescription = description,
+            TotalAmount = totalAmount
         };
 
         using var connection = _connectionFactory.CreateConnection();
-        var command = new CommandDefinition(sql, parameters, cancellationToken: cancellationToken);
-        return await connection.QuerySingleAsync<MaintenanceDetailDto>(command);
+        connection.Open();
+        using var transaction = connection.BeginTransaction();
+
+        try
+        {
+            var created = await connection.QuerySingleAsync<MaintenanceDetailDto>(
+                new CommandDefinition(insertHeaderSql, headerParams, transaction, cancellationToken: cancellationToken));
+
+            var savedItems = new List<BillItemDto>(billItems.Count);
+            foreach (var item in billItems)
+            {
+                var savedItem = await connection.QuerySingleAsync<BillItemDto>(
+                    new CommandDefinition(
+                        insertItemSql,
+                        new
+                        {
+                            MaintenanceId = created.Id,
+                            Category = item.Category.Trim(),
+                            Description = item.Description.Trim(),
+                            item.Amount
+                        },
+                        transaction,
+                        cancellationToken: cancellationToken));
+
+                savedItems.Add(savedItem);
+            }
+
+            transaction.Commit();
+            created.BillItems = savedItems;
+            return created;
+        }
+        catch
+        {
+            transaction.Rollback();
+            throw;
+        }
     }
 
     private async Task<PagedResult<MaintenanceListItemDto>> QueryPagedAsync(
@@ -182,6 +266,7 @@ public sealed class MaintenanceRepository : IMaintenanceRepository
                 CustomerName,
                 OdometerReading,
                 MaintenanceDate,
+                TotalAmount,
                 CreatedAt
             FROM dbo.VehicleMaintenance
             {whereClause}
@@ -203,6 +288,33 @@ public sealed class MaintenanceRepository : IMaintenanceRepository
             Page = page,
             PageSize = pageSize
         };
+    }
+
+    private static string BuildMaintenanceDescription(string? notes, IReadOnlyList<BillItemRequest> items)
+    {
+        var lines = new List<string>();
+        foreach (var item in items)
+        {
+            string label = item.Category switch
+            {
+                BillCategories.Labour => "Labour",
+                BillCategories.Material => "Material",
+                BillCategories.ExternalService => "External Service",
+                _ => item.Category
+            };
+            lines.Add($"- [{label}] {item.Description.Trim()}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(notes))
+        {
+            if (lines.Count > 0)
+            {
+                lines.Add(string.Empty);
+            }
+            lines.Add($"Notes: {notes.Trim()}");
+        }
+
+        return lines.Count > 0 ? string.Join(Environment.NewLine, lines) : "Service Bill";
     }
 
     private static string NormalizeForDisplay(string vehicleNumber)

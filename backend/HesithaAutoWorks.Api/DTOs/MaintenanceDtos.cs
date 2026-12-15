@@ -2,6 +2,42 @@ using System.ComponentModel.DataAnnotations;
 
 namespace HesithaAutoWorks.Api.DTOs;
 
+public static class BillCategories
+{
+    public const string Labour = "Labour";
+    public const string Material = "Material";
+    public const string ExternalService = "ExternalService";
+
+    public static readonly HashSet<string> Allowed = new(StringComparer.Ordinal)
+    {
+        Labour,
+        Material,
+        ExternalService
+    };
+}
+
+public sealed class BillItemRequest
+{
+    [Required(ErrorMessage = "Category is required.")]
+    [RegularExpression("^(Labour|Material|ExternalService)$", ErrorMessage = "Category must be Labour, Material, or ExternalService.")]
+    public string Category { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "Item description is required.")]
+    [StringLength(300, MinimumLength = 1, ErrorMessage = "Item description must be between 1 and 300 characters.")]
+    public string Description { get; set; } = string.Empty;
+
+    [Range(0, 100_000_000, ErrorMessage = "Amount must be 0 or greater.")]
+    public decimal Amount { get; set; }
+}
+
+public sealed class BillItemDto
+{
+    public int Id { get; set; }
+    public string Category { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
+    public decimal Amount { get; set; }
+}
+
 public sealed class CreateMaintenanceRequest
 {
     [Required(ErrorMessage = "Vehicle number is required.")]
@@ -19,9 +55,11 @@ public sealed class CreateMaintenanceRequest
     [Required(ErrorMessage = "Maintenance date is required.")]
     public DateTime? MaintenanceDate { get; set; }
 
-    [Required(ErrorMessage = "Maintenance description is required.")]
-    [StringLength(10000, MinimumLength = 3, ErrorMessage = "Maintenance description must be at least 3 characters.")]
-    public string MaintenanceDescription { get; set; } = string.Empty;
+    [StringLength(10000)]
+    public string? MaintenanceDescription { get; set; }
+
+    [MinLength(1, ErrorMessage = "At least one bill item (labour, material, or external service) is required.")]
+    public List<BillItemRequest> BillItems { get; set; } = new();
 }
 
 public sealed class MaintenanceListItemDto
@@ -31,6 +69,7 @@ public sealed class MaintenanceListItemDto
     public string CustomerName { get; set; } = string.Empty;
     public int? OdometerReading { get; set; }
     public DateTime MaintenanceDate { get; set; }
+    public decimal TotalAmount { get; set; }
     public DateTime CreatedAt { get; set; }
 }
 
@@ -42,8 +81,10 @@ public sealed class MaintenanceDetailDto
     public int? OdometerReading { get; set; }
     public DateTime MaintenanceDate { get; set; }
     public string MaintenanceDescription { get; set; } = string.Empty;
+    public decimal TotalAmount { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
+    public IReadOnlyList<BillItemDto> BillItems { get; set; } = Array.Empty<BillItemDto>();
 }
 
 public sealed class PagedResult<T>

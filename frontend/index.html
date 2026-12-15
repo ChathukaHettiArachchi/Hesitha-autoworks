@@ -5,6 +5,40 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Hesitha Auto Works | Vehicle Maintenance Management</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @media print {
+            body * {
+                visibility: hidden !important;
+            }
+            #bill-modal,
+            #bill-modal * {
+                visibility: visible !important;
+            }
+            #bill-modal {
+                position: fixed !important;
+                inset: 0 !important;
+                background: #ffffff !important;
+                overflow: visible !important;
+                padding: 0 !important;
+            }
+            #bill-modal-backdrop,
+            .no-print {
+                display: none !important;
+            }
+            #bill-modal-card {
+                box-shadow: none !important;
+                border: none !important;
+                max-width: 100% !important;
+                width: 100% !important;
+                margin: 0 !important;
+            }
+            #printable-bill {
+                max-height: none !important;
+                overflow: visible !important;
+                padding: 0 !important;
+            }
+        }
+    </style>
 </head>
 <body class="min-h-screen bg-white text-gray-900">
     <!-- Top Header -->
@@ -60,9 +94,9 @@
             >
                 <div class="flex items-center justify-between">
                     <span class="text-sm font-semibold text-gray-900">Add Maintenance Record</span>
-                    <span class="text-xs font-medium text-gray-500">New Entry</span>
+                    <span class="text-xs font-medium text-gray-500">New Entry &amp; Bill</span>
                 </div>
-                <p class="mt-0.5 text-xs text-gray-600">Log a new vehicle service visit without overwriting past records.</p>
+                <p class="mt-0.5 text-xs text-gray-600">Enter vehicle details, build itemized service bill, and print invoice.</p>
             </button>
         </nav>
 
@@ -138,6 +172,7 @@
                                 <th scope="col" class="px-4 py-3 text-left font-medium text-gray-700">Customer Name</th>
                                 <th scope="col" class="px-4 py-3 text-left font-medium text-gray-700">Odometer Reading</th>
                                 <th scope="col" class="px-4 py-3 text-left font-medium text-gray-700">Maintenance Date</th>
+                                <th scope="col" class="px-4 py-3 text-right font-medium text-gray-700">Total Bill</th>
                             </tr>
                         </thead>
                         <tbody id="records-tbody" class="divide-y divide-gray-200 bg-white">
@@ -175,117 +210,103 @@
             </div>
         </section>
 
-        <!-- PAGE 2: Add Maintenance Record -->
+        <!-- PAGE 2: Add Maintenance Record (Two-Step Bill Flow) -->
         <section id="page-add" class="hidden" aria-labelledby="add-heading">
             <div class="w-full">
-                <h2 id="add-heading" class="text-xl font-semibold text-gray-900 mb-1">
-                    Add Maintenance Record
-                </h2>
-                <p class="text-sm text-gray-600 mb-5">
-                    Enter vehicle service details below. Each submission creates a separate maintenance record.
-                </p>
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-5">
+                    <div>
+                        <h2 id="add-heading" class="text-xl font-semibold text-gray-900">
+                            Add Maintenance Record
+                        </h2>
+                        <p id="add-step-subtitle" class="text-sm text-gray-600 mt-0.5">
+                            Step 1 of 2: Enter vehicle and visit details, then click Create Bill.
+                        </p>
+                    </div>
+                    <div class="flex items-center gap-2 text-xs font-medium">
+                        <span id="step-badge-1" class="rounded-full bg-blue-600 text-white px-3 py-1">1. Vehicle Info</span>
+                        <span class="text-gray-400">&rarr;</span>
+                        <span id="step-badge-2" class="rounded-full bg-gray-100 text-gray-600 border border-gray-200 px-3 py-1">2. Create Bill</span>
+                    </div>
+                </div>
 
                 <!-- Notifications -->
                 <div id="add-success" class="hidden mb-4 rounded-md bg-blue-50 border border-blue-200 p-3.5 text-sm text-blue-800" role="status"></div>
                 <div id="add-error" class="hidden mb-4 rounded-md bg-red-50 border border-red-200 p-3.5 text-sm text-red-700" role="alert"></div>
 
-                <form id="add-form" class="bg-white border border-gray-200 rounded-lg p-5 sm:p-6 space-y-5" novalidate>
-                    <div>
-                        <label for="vehicle-number" class="block text-sm font-medium text-gray-700 mb-1">
-                            Vehicle Number <span class="text-red-600">*</span>
-                        </label>
-                        <input
-                            id="vehicle-number"
-                            name="vehicleNumber"
-                            type="text"
-                            maxlength="30"
-                            required
-                            placeholder="e.g. WP ABC-1234"
-                            class="block w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder-gray-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600"
-                        />
-                        <p id="err-vehicle-number" class="hidden mt-1 text-xs text-red-600"></p>
+                <!-- STEP 1: Vehicle & Visit Details -->
+                <form id="step1-form" class="bg-white border border-gray-200 rounded-lg p-5 sm:p-6 space-y-5" novalidate>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                        <div>
+                            <label for="vehicle-number" class="block text-sm font-medium text-gray-700 mb-1">
+                                Vehicle Number <span class="text-red-600">*</span>
+                            </label>
+                            <input
+                                id="vehicle-number"
+                                name="vehicleNumber"
+                                type="text"
+                                maxlength="30"
+                                required
+                                placeholder="e.g. WP ABC-1234"
+                                class="block w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder-gray-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600"
+                            />
+                            <p id="err-vehicle-number" class="hidden mt-1 text-xs text-red-600"></p>
+                        </div>
+
+                        <div>
+                            <label for="customer-name" class="block text-sm font-medium text-gray-700 mb-1">
+                                Customer Name <span class="text-red-600">*</span>
+                            </label>
+                            <input
+                                id="customer-name"
+                                name="customerName"
+                                type="text"
+                                maxlength="150"
+                                required
+                                placeholder="e.g. Kasun Perera"
+                                class="block w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder-gray-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600"
+                            />
+                            <p id="err-customer-name" class="hidden mt-1 text-xs text-red-600"></p>
+                        </div>
+
+                        <div>
+                            <label for="odometer-reading" class="block text-sm font-medium text-gray-700 mb-1">
+                                Odometer Reading (km) <span class="text-red-600">*</span>
+                            </label>
+                            <input
+                                id="odometer-reading"
+                                name="odometerReading"
+                                type="number"
+                                min="0"
+                                step="1"
+                                required
+                                placeholder="e.g. 45200"
+                                class="block w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder-gray-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600"
+                            />
+                            <p id="err-odometer-reading" class="hidden mt-1 text-xs text-red-600"></p>
+                        </div>
+
+                        <div>
+                            <label for="maintenance-date" class="block text-sm font-medium text-gray-700 mb-1">
+                                Maintenance Date <span class="text-red-600">*</span>
+                            </label>
+                            <input
+                                id="maintenance-date"
+                                name="maintenanceDate"
+                                type="date"
+                                required
+                                class="block w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600"
+                            />
+                            <p id="err-maintenance-date" class="hidden mt-1 text-xs text-red-600"></p>
+                        </div>
                     </div>
 
-                    <div>
-                        <label for="customer-name" class="block text-sm font-medium text-gray-700 mb-1">
-                            Customer Name <span class="text-red-600">*</span>
-                        </label>
-                        <input
-                            id="customer-name"
-                            name="customerName"
-                            type="text"
-                            maxlength="150"
-                            required
-                            placeholder="e.g. Kasun Perera"
-                            class="block w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder-gray-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600"
-                        />
-                        <p id="err-customer-name" class="hidden mt-1 text-xs text-red-600"></p>
-                    </div>
-
-                    <div>
-                        <label for="odometer-reading" class="block text-sm font-medium text-gray-700 mb-1">
-                            Odometer Reading (km) <span class="text-red-600">*</span>
-                        </label>
-                        <input
-                            id="odometer-reading"
-                            name="odometerReading"
-                            type="number"
-                            min="0"
-                            step="1"
-                            required
-                            placeholder="e.g. 45200"
-                            class="block w-full sm:w-64 rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder-gray-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600"
-                        />
-                        <p id="err-odometer-reading" class="hidden mt-1 text-xs text-red-600"></p>
-                    </div>
-
-                    <div>
-                        <label for="maintenance-date" class="block text-sm font-medium text-gray-700 mb-1">
-                            Maintenance Date <span class="text-red-600">*</span>
-                        </label>
-                        <input
-                            id="maintenance-date"
-                            name="maintenanceDate"
-                            type="date"
-                            required
-                            class="block w-full sm:w-64 rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600"
-                        />
-                        <p id="err-maintenance-date" class="hidden mt-1 text-xs text-red-600"></p>
-                    </div>
-
-                    <div>
-                        <label for="maintenance-description" class="block text-sm font-medium text-gray-700 mb-1">
-                            Maintenance Description <span class="text-red-600">*</span>
-                        </label>
-                        <textarea
-                            id="maintenance-description"
-                            name="maintenanceDescription"
-                            rows="6"
-                            required
-                            placeholder="- Engine oil replacement&#10;- Oil filter replacement&#10;- Brake inspection&#10;- Front brake pad replacement"
-                            class="block w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder-gray-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600"
-                        ></textarea>
-                        <p id="err-maintenance-description" class="hidden mt-1 text-xs text-red-600"></p>
-                    </div>
-
-                    <div class="flex items-center gap-2 pt-1">
-                        <input
-                            id="redirect-after-save"
-                            type="checkbox"
-                            class="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-600"
-                        />
-                        <label for="redirect-after-save" class="text-sm text-gray-700">
-                            Return to Vehicle Maintenance Records after saving
-                        </label>
-                    </div>
-
-                    <div class="flex flex-wrap items-center gap-3 pt-2 border-t border-gray-200">
+                    <div class="flex flex-wrap items-center gap-3 pt-4 border-t border-gray-200">
                         <button
-                            id="add-submit-btn"
+                            id="create-bill-btn"
                             type="submit"
-                            class="rounded-md bg-blue-600 px-5 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-600 disabled:opacity-60 disabled:cursor-not-allowed"
+                            class="rounded-md bg-blue-600 px-5 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-600"
                         >
-                            Submit Record
+                            Create Bill &rarr;
                         </button>
                         <button
                             id="add-clear-btn"
@@ -296,15 +317,154 @@
                         </button>
                     </div>
                 </form>
+
+                <!-- STEP 2: Bill Builder -->
+                <form id="step2-form" class="hidden space-y-5" novalidate>
+                    <!-- Vehicle Summary Bar -->
+                    <div class="bg-gray-50 border border-gray-200 rounded-lg p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 flex-1 text-sm">
+                            <div>
+                                <span class="block text-xs text-gray-500">Vehicle Number</span>
+                                <strong id="summary-vehicle" class="text-gray-900"></strong>
+                            </div>
+                            <div>
+                                <span class="block text-xs text-gray-500">Customer Name</span>
+                                <strong id="summary-customer" class="text-gray-900"></strong>
+                            </div>
+                            <div>
+                                <span class="block text-xs text-gray-500">Odometer</span>
+                                <strong id="summary-odometer" class="text-gray-900"></strong>
+                            </div>
+                            <div>
+                                <span class="block text-xs text-gray-500">Date</span>
+                                <strong id="summary-date" class="text-gray-900"></strong>
+                            </div>
+                        </div>
+                        <button
+                            id="back-to-step1-btn"
+                            type="button"
+                            class="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-100 self-start sm:self-center"
+                        >
+                            &larr; Edit Details
+                        </button>
+                    </div>
+
+                    <!-- Category 1: Labour Charges -->
+                    <div class="bg-white border border-gray-200 rounded-lg p-4 sm:p-5">
+                        <div class="flex items-center justify-between mb-3">
+                            <div>
+                                <h3 class="text-sm font-semibold text-gray-900">Labour Charges</h3>
+                                <p class="text-xs text-gray-500">Mechanical work, diagnostics, oil/filter service, brake work, etc.</p>
+                            </div>
+                            <button
+                                type="button"
+                                data-add-category="Labour"
+                                class="add-item-btn rounded-md border border-blue-600 bg-white px-3 py-1.5 text-xs font-medium text-blue-600 hover:bg-blue-50"
+                            >
+                                + Add Labour
+                            </button>
+                        </div>
+                        <div id="items-Labour" class="space-y-2"></div>
+                    </div>
+
+                    <!-- Category 2: Materials / Parts Used -->
+                    <div class="bg-white border border-gray-200 rounded-lg p-4 sm:p-5">
+                        <div class="flex items-center justify-between mb-3">
+                            <div>
+                                <h3 class="text-sm font-semibold text-gray-900">Materials &amp; Parts Used</h3>
+                                <p class="text-xs text-gray-500">Engine oil, filters, brake pads, belts, coolant, spare parts, etc.</p>
+                            </div>
+                            <button
+                                type="button"
+                                data-add-category="Material"
+                                class="add-item-btn rounded-md border border-blue-600 bg-white px-3 py-1.5 text-xs font-medium text-blue-600 hover:bg-blue-50"
+                            >
+                                + Add Material
+                            </button>
+                        </div>
+                        <div id="items-Material" class="space-y-2"></div>
+                    </div>
+
+                    <!-- Category 3: External Services -->
+                    <div class="bg-white border border-gray-200 rounded-lg p-4 sm:p-5">
+                        <div class="flex items-center justify-between mb-3">
+                            <div>
+                                <h3 class="text-sm font-semibold text-gray-900">External Services</h3>
+                                <p class="text-xs text-gray-500">Radiator cleaning, lathe workshop charges, wheel alignment, etc.</p>
+                            </div>
+                            <button
+                                type="button"
+                                data-add-category="ExternalService"
+                                class="add-item-btn rounded-md border border-blue-600 bg-white px-3 py-1.5 text-xs font-medium text-blue-600 hover:bg-blue-50"
+                            >
+                                + Add External Service
+                            </button>
+                        </div>
+                        <div id="items-ExternalService" class="space-y-2"></div>
+                    </div>
+
+                    <!-- Additional Notes + Totals -->
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                        <div class="lg:col-span-7 bg-white border border-gray-200 rounded-lg p-4 sm:p-5">
+                            <label for="maintenance-notes" class="block text-sm font-medium text-gray-700 mb-1">
+                                Additional Notes / Remarks (Optional)
+                            </label>
+                            <textarea
+                                id="maintenance-notes"
+                                rows="4"
+                                placeholder="Any extra remarks, recommendations, or next service reminder..."
+                                class="block w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder-gray-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600"
+                            ></textarea>
+                        </div>
+
+                        <div class="lg:col-span-5 bg-gray-50 border border-gray-200 rounded-lg p-4 sm:p-5 flex flex-col justify-between">
+                            <div class="space-y-2 text-sm">
+                                <div class="flex justify-between text-gray-600">
+                                    <span>Labour Subtotal</span>
+                                    <span id="subtotal-Labour">LKR 0.00</span>
+                                </div>
+                                <div class="flex justify-between text-gray-600">
+                                    <span>Materials Subtotal</span>
+                                    <span id="subtotal-Material">LKR 0.00</span>
+                                </div>
+                                <div class="flex justify-between text-gray-600">
+                                    <span>External Services Subtotal</span>
+                                    <span id="subtotal-ExternalService">LKR 0.00</span>
+                                </div>
+                                <div class="pt-3 border-t border-gray-300 flex justify-between items-center text-base font-semibold text-gray-900">
+                                    <span>Grand Total</span>
+                                    <span id="bill-grand-total" class="text-blue-700">LKR 0.00</span>
+                                </div>
+                            </div>
+
+                            <div class="flex flex-wrap items-center gap-3 pt-4 mt-4 border-t border-gray-200">
+                                <button
+                                    id="add-submit-btn"
+                                    type="submit"
+                                    class="flex-1 rounded-md bg-blue-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-600 disabled:opacity-60 disabled:cursor-not-allowed"
+                                >
+                                    Submit &amp; Save Record
+                                </button>
+                                <button
+                                    id="step2-reset-btn"
+                                    type="button"
+                                    class="rounded-md border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                                >
+                                    Start Over
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </form>
             </div>
         </section>
     </main>
 
-    <!-- Maintenance Details Drawer / Modal -->
-    <div id="detail-modal" class="hidden fixed inset-0 z-50 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="detail-modal-title">
+    <!-- Maintenance Details Modal -->
+    <div id="detail-modal" class="hidden fixed inset-0 z-40 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="detail-modal-title">
         <div class="fixed inset-0 bg-gray-900/40" id="detail-backdrop"></div>
         <div class="relative min-h-screen flex items-center justify-center p-4">
-            <div class="relative w-full max-w-2xl bg-white border border-gray-200 rounded-lg shadow-lg overflow-hidden">
+            <div class="relative w-full max-w-3xl bg-white border border-gray-200 rounded-lg shadow-lg overflow-hidden">
                 <!-- Modal Header -->
                 <div class="flex items-center justify-between px-5 py-4 border-b border-gray-200 bg-gray-50">
                     <div>
@@ -313,13 +473,22 @@
                         </h3>
                         <p id="detail-record-id" class="text-xs text-gray-500"></p>
                     </div>
-                    <button
-                        id="detail-back-btn"
-                        type="button"
-                        class="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-600"
-                    >
-                        &larr; Back to Records
-                    </button>
+                    <div class="flex items-center gap-2">
+                        <button
+                            id="detail-print-btn"
+                            type="button"
+                            class="hidden rounded-md bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                        >
+                            Print Bill
+                        </button>
+                        <button
+                            id="detail-back-btn"
+                            type="button"
+                            class="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                        >
+                            &larr; Back to Records
+                        </button>
+                    </div>
                 </div>
 
                 <!-- Modal Body -->
@@ -331,9 +500,9 @@
                     <div id="detail-error" class="hidden rounded-md bg-red-50 border border-red-200 p-3 text-sm text-red-700"></div>
 
                     <div id="detail-content" class="hidden space-y-5">
-                        <dl class="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-gray-50 border border-gray-200 rounded-lg p-4">
+                        <dl class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 bg-gray-50 border border-gray-200 rounded-lg p-4">
                             <div>
-                                <dt class="text-xs font-medium text-gray-500 uppercase tracking-wide">Vehicle Registration Number</dt>
+                                <dt class="text-xs font-medium text-gray-500 uppercase tracking-wide">Vehicle Number</dt>
                                 <dd id="detail-vehicle" class="mt-1 text-sm font-semibold text-gray-900"></dd>
                             </div>
                             <div>
@@ -352,11 +521,34 @@
                                 <dt class="text-xs font-medium text-gray-500 uppercase tracking-wide">Created Date &amp; Time</dt>
                                 <dd id="detail-created" class="mt-1 text-sm text-gray-900"></dd>
                             </div>
+                            <div>
+                                <dt class="text-xs font-medium text-gray-500 uppercase tracking-wide">Total Bill</dt>
+                                <dd id="detail-total" class="mt-1 text-sm font-semibold text-blue-700"></dd>
+                            </div>
                         </dl>
+
+                        <!-- Itemized Bill Breakdown -->
+                        <div id="detail-bill-section" class="hidden">
+                            <h4 class="text-xs font-medium text-gray-500 uppercase tracking-wide mb-2">
+                                Bill Breakdown
+                            </h4>
+                            <div class="border border-gray-200 rounded-lg overflow-hidden">
+                                <table class="min-w-full divide-y divide-gray-200 text-xs">
+                                    <thead class="bg-gray-50">
+                                        <tr>
+                                            <th class="px-3 py-2 text-left font-medium text-gray-600 w-10">#</th>
+                                            <th class="px-3 py-2 text-left font-medium text-gray-600">Description</th>
+                                            <th class="px-3 py-2 text-right font-medium text-gray-600 w-32">Amount (LKR)</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="detail-bill-items" class="divide-y divide-gray-200 bg-white"></tbody>
+                                </table>
+                            </div>
+                        </div>
 
                         <div>
                             <h4 class="text-xs font-medium text-gray-500 uppercase tracking-wide mb-2">
-                                Full Maintenance Description
+                                Maintenance Summary &amp; Notes
                             </h4>
                             <div id="detail-description" class="rounded-lg border border-gray-200 bg-white p-4 text-sm text-gray-800 whitespace-pre-wrap leading-relaxed"></div>
                         </div>
@@ -371,6 +563,111 @@
                             </div>
                             <div id="history-list" class="space-y-2"></div>
                         </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Print Bill Popup Modal -->
+    <div id="bill-modal" class="hidden fixed inset-0 z-50 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="bill-modal-title">
+        <div id="bill-modal-backdrop" class="fixed inset-0 bg-gray-900/50 no-print"></div>
+        <div class="relative min-h-screen flex items-center justify-center p-4">
+            <div id="bill-modal-card" class="relative w-full max-w-2xl bg-white border border-gray-200 rounded-lg shadow-xl overflow-hidden">
+                <!-- Modal Top Bar (Not Printed) -->
+                <div class="no-print flex items-center justify-between px-5 py-3.5 border-b border-gray-200 bg-gray-50">
+                    <h3 id="bill-modal-title" class="text-sm font-semibold text-gray-900">
+                        Service Bill Preview
+                    </h3>
+                    <div class="flex items-center gap-2">
+                        <button
+                            id="bill-print-btn"
+                            type="button"
+                            class="rounded-md bg-blue-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                        >
+                            Print Bill
+                        </button>
+                        <button
+                            id="bill-close-btn"
+                            type="button"
+                            class="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                        >
+                            Close
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Printable Invoice Content -->
+                <div id="printable-bill" class="p-6 sm:p-8 max-h-[80vh] overflow-y-auto bg-white text-gray-900">
+                    <div class="flex items-start justify-between border-b border-gray-300 pb-4 mb-5">
+                        <div>
+                            <h2 class="text-xl font-bold tracking-tight text-gray-900">HESITHA AUTO WORKS</h2>
+                            <p class="text-xs text-gray-600 mt-0.5">Vehicle Service &amp; Maintenance Invoice</p>
+                        </div>
+                        <div class="text-right text-xs text-gray-600">
+                            <p class="font-semibold text-gray-900" id="bill-invoice-no">Bill #HAW-00001</p>
+                            <p id="bill-date-label" class="mt-0.5"></p>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-4 bg-gray-50 border border-gray-200 rounded-md p-3.5 mb-5 text-xs">
+                        <div>
+                            <span class="text-gray-500 block">Vehicle Number</span>
+                            <strong id="bill-vehicle" class="text-sm text-gray-900"></strong>
+                        </div>
+                        <div>
+                            <span class="text-gray-500 block">Customer Name</span>
+                            <strong id="bill-customer" class="text-sm text-gray-900"></strong>
+                        </div>
+                        <div>
+                            <span class="text-gray-500 block">Odometer Reading</span>
+                            <strong id="bill-odometer" class="text-gray-900"></strong>
+                        </div>
+                        <div>
+                            <span class="text-gray-500 block">Service Date</span>
+                            <strong id="bill-service-date" class="text-gray-900"></strong>
+                        </div>
+                    </div>
+
+                    <table class="w-full border-collapse text-xs mb-5">
+                        <thead>
+                            <tr class="border-b border-gray-300 text-left text-gray-600">
+                                <th class="py-2 pr-2 font-semibold w-10">#</th>
+                                <th class="py-2 pr-2 font-semibold">Description</th>
+                                <th class="py-2 pl-2 font-semibold text-right w-28">Amount (LKR)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="bill-items-tbody" class="divide-y divide-gray-200"></tbody>
+                    </table>
+
+                    <div class="flex justify-end mb-6">
+                        <div class="w-full sm:w-64 space-y-1.5 text-xs">
+                            <div class="flex justify-between text-gray-600">
+                                <span>Labour</span>
+                                <span id="bill-sub-labour">0.00</span>
+                            </div>
+                            <div class="flex justify-between text-gray-600">
+                                <span>Materials</span>
+                                <span id="bill-sub-material">0.00</span>
+                            </div>
+                            <div class="flex justify-between text-gray-600">
+                                <span>External Services</span>
+                                <span id="bill-sub-external">0.00</span>
+                            </div>
+                            <div class="flex justify-between border-t border-gray-300 pt-2 text-sm font-bold text-gray-900">
+                                <span>Total Amount</span>
+                                <span id="bill-modal-grand-total">LKR 0.00</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="bill-notes-wrap" class="hidden border-t border-gray-200 pt-3 mb-5 text-xs text-gray-600">
+                        <strong class="text-gray-800">Remarks:</strong>
+                        <span id="bill-notes-text" class="whitespace-pre-wrap"></span>
+                    </div>
+
+                    <div class="border-t border-gray-200 pt-4 text-center text-xs text-gray-500">
+                        Thank you for choosing Hesitha Auto Works.
                     </div>
                 </div>
             </div>

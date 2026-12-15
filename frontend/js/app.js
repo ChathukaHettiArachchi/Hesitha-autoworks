@@ -2,6 +2,12 @@
     const auth = window.AuthService.requireAuth();
     if (!auth) return;
 
+    const CATEGORY_LABELS = {
+        Labour: "Labour",
+        Material: "Materials",
+        ExternalService: "External Service"
+    };
+
     // Header elements
     document.getElementById("current-username").textContent = auth.username || "User";
     document.getElementById("logout-btn").addEventListener("click", () => {
@@ -29,16 +35,28 @@
     const prevPageBtn = document.getElementById("prev-page-btn");
     const nextPageBtn = document.getElementById("next-page-btn");
 
-    // Add page elements
-    const addForm = document.getElementById("add-form");
+    // Add page (Step 1 & Step 2) elements
+    const step1Form = document.getElementById("step1-form");
+    const step2Form = document.getElementById("step2-form");
+    const addStepSubtitle = document.getElementById("add-step-subtitle");
+    const stepBadge1 = document.getElementById("step-badge-1");
+    const stepBadge2 = document.getElementById("step-badge-2");
+
     const vehicleNumberInput = document.getElementById("vehicle-number");
     const customerNameInput = document.getElementById("customer-name");
     const odometerReadingInput = document.getElementById("odometer-reading");
     const maintenanceDateInput = document.getElementById("maintenance-date");
-    const maintenanceDescriptionInput = document.getElementById("maintenance-description");
-    const redirectAfterSaveCheckbox = document.getElementById("redirect-after-save");
-    const addSubmitBtn = document.getElementById("add-submit-btn");
     const addClearBtn = document.getElementById("add-clear-btn");
+
+    const summaryVehicle = document.getElementById("summary-vehicle");
+    const summaryCustomer = document.getElementById("summary-customer");
+    const summaryOdometer = document.getElementById("summary-odometer");
+    const summaryDate = document.getElementById("summary-date");
+    const backToStep1Btn = document.getElementById("back-to-step1-btn");
+    const step2ResetBtn = document.getElementById("step2-reset-btn");
+    const maintenanceNotesInput = document.getElementById("maintenance-notes");
+    const addSubmitBtn = document.getElementById("add-submit-btn");
+
     const addSuccess = document.getElementById("add-success");
     const addError = document.getElementById("add-error");
 
@@ -46,6 +64,7 @@
     const detailModal = document.getElementById("detail-modal");
     const detailBackdrop = document.getElementById("detail-backdrop");
     const detailBackBtn = document.getElementById("detail-back-btn");
+    const detailPrintBtn = document.getElementById("detail-print-btn");
     const detailLoading = document.getElementById("detail-loading");
     const detailError = document.getElementById("detail-error");
     const detailContent = document.getElementById("detail-content");
@@ -55,16 +74,40 @@
     const detailOdometer = document.getElementById("detail-odometer");
     const detailDate = document.getElementById("detail-date");
     const detailCreated = document.getElementById("detail-created");
+    const detailTotal = document.getElementById("detail-total");
+    const detailBillSection = document.getElementById("detail-bill-section");
+    const detailBillItems = document.getElementById("detail-bill-items");
     const detailDescription = document.getElementById("detail-description");
     const historyCount = document.getElementById("history-count");
     const historyList = document.getElementById("history-list");
+
+    // Print Bill modal elements
+    const billModal = document.getElementById("bill-modal");
+    const billModalBackdrop = document.getElementById("bill-modal-backdrop");
+    const billPrintBtn = document.getElementById("bill-print-btn");
+    const billCloseBtn = document.getElementById("bill-close-btn");
+    const billInvoiceNo = document.getElementById("bill-invoice-no");
+    const billDateLabel = document.getElementById("bill-date-label");
+    const billVehicle = document.getElementById("bill-vehicle");
+    const billCustomer = document.getElementById("bill-customer");
+    const billOdometer = document.getElementById("bill-odometer");
+    const billServiceDate = document.getElementById("bill-service-date");
+    const billItemsTbody = document.getElementById("bill-items-tbody");
+    const billSubLabour = document.getElementById("bill-sub-labour");
+    const billSubMaterial = document.getElementById("bill-sub-material");
+    const billSubExternal = document.getElementById("bill-sub-external");
+    const billGrandTotal = document.getElementById("bill-modal-grand-total");
+    const billNotesWrap = document.getElementById("bill-notes-wrap");
+    const billNotesText = document.getElementById("bill-notes-text");
 
     const state = {
         currentPage: 1,
         pageSize: 15,
         totalPages: 0,
         searchQuery: "",
-        dateFilter: ""
+        dateFilter: "",
+        activeDetailRecord: null,
+        draftStep1: null
     };
 
     function getTodayDateString() {
@@ -80,6 +123,76 @@
         const num = Number(value);
         if (Number.isNaN(num)) return "-";
         return `${num.toLocaleString()} km`;
+    }
+
+    function formatCurrency(amount) {
+        const num = Number(amount || 0);
+        return `LKR ${num.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    }
+
+    function formatNumber(amount) {
+        const num = Number(amount || 0);
+        return num.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    const BILL_GROUPS = [
+        { key: "Labour", heading: "For Labour" },
+        { key: "Material", heading: "For Materials" },
+        { key: "ExternalService", heading: "For External Services" }
+    ];
+
+    function renderGroupedBillRows(tbodyEl, items, fallbackText) {
+        const subtotals = { Labour: 0, Material: 0, ExternalService: 0 };
+        tbodyEl.innerHTML = "";
+
+        if (items.length === 0) {
+            const tr = document.createElement("tr");
+            const td = document.createElement("td");
+            td.colSpan = 3;
+            td.className = "py-3 px-3 text-gray-600";
+            td.textContent = fallbackText || "Service Maintenance";
+            tr.appendChild(td);
+            tbodyEl.appendChild(tr);
+            return subtotals;
+        }
+
+        BILL_GROUPS.forEach((group) => {
+            const groupItems = items.filter((item) => item.category === group.key);
+            if (groupItems.length === 0) return;
+
+            const headerTr = document.createElement("tr");
+            headerTr.className = "bg-gray-50";
+            const headerTd = document.createElement("td");
+            headerTd.colSpan = 3;
+            headerTd.className = "py-2 px-3 font-semibold text-gray-800 uppercase tracking-wide text-[11px]";
+            headerTd.textContent = group.heading;
+            headerTr.appendChild(headerTd);
+            tbodyEl.appendChild(headerTr);
+
+            groupItems.forEach((item, idx) => {
+                const amount = Number(item.amount || 0);
+                subtotals[group.key] += amount;
+
+                const tr = document.createElement("tr");
+
+                const tdIdx = document.createElement("td");
+                tdIdx.className = "py-2 px-3 text-gray-500";
+                tdIdx.textContent = String(idx + 1);
+
+                const tdDesc = document.createElement("td");
+                tdDesc.className = "py-2 px-3 text-gray-900";
+                tdDesc.textContent = item.description;
+
+                const tdAmt = document.createElement("td");
+                tdAmt.className = "py-2 px-3 text-right font-medium text-gray-900 whitespace-nowrap";
+                tdAmt.textContent = formatNumber(amount);
+
+                tr.append(tdIdx, tdDesc, tdAmt);
+                tbodyEl.appendChild(tr);
+            });
+        });
+
+        return subtotals;
     }
 
     function formatDate(dateValue) {
@@ -142,6 +255,7 @@
         tab.addEventListener("click", () => switchPage(tab.dataset.page));
     });
 
+    // ---------------- PAGE 1: RECORDS ----------------
     async function loadRecords() {
         recordsError.classList.add("hidden");
         recordsTbody.innerHTML = "";
@@ -218,7 +332,11 @@
             tdDate.className = "px-4 py-3 text-gray-600 whitespace-nowrap";
             tdDate.textContent = formatDate(item.maintenanceDate);
 
-            tr.append(tdVehicle, tdCustomer, tdOdometer, tdDate);
+            const tdTotal = document.createElement("td");
+            tdTotal.className = "px-4 py-3 text-right font-medium text-gray-900 whitespace-nowrap";
+            tdTotal.textContent = formatCurrency(item.totalAmount);
+
+            tr.append(tdVehicle, tdCustomer, tdOdometer, tdDate, tdTotal);
 
             tr.addEventListener("click", () => openDetailModal(item.id));
             tr.addEventListener("keydown", (e) => {
@@ -231,7 +349,6 @@
             recordsTbody.appendChild(tr);
         });
 
-        // Pagination
         const startItem = (pagedData.page - 1) * pagedData.pageSize + 1;
         const endItem = Math.min(pagedData.page * pagedData.pageSize, pagedData.totalCount);
         paginationInfo.textContent = `Showing ${startItem}-${endItem} of ${pagedData.totalCount} records`;
@@ -258,9 +375,7 @@
         loadRecords();
     });
 
-    refreshBtn.addEventListener("click", () => {
-        loadRecords();
-    });
+    refreshBtn.addEventListener("click", () => loadRecords());
 
     prevPageBtn.addEventListener("click", () => {
         if (state.currentPage > 1) {
@@ -276,13 +391,15 @@
         }
     });
 
-    // Detail Modal & Vehicle History
+    // ---------------- DETAIL MODAL ----------------
     async function openDetailModal(recordId) {
         detailModal.classList.remove("hidden");
         detailLoading.classList.remove("hidden");
         detailError.classList.add("hidden");
         detailContent.classList.add("hidden");
+        detailPrintBtn.classList.add("hidden");
         detailRecordId.textContent = `Record #${recordId}`;
+        state.activeDetailRecord = null;
 
         try {
             const response = await window.AuthService.authFetch(`/api/maintenance/${recordId}`);
@@ -291,13 +408,24 @@
                 throw new Error(record.message || record.detail || "Failed to load maintenance record.");
             }
 
+            state.activeDetailRecord = record;
             detailVehicle.textContent = record.vehicleNumber;
             detailCustomer.textContent = record.customerName;
             detailOdometer.textContent = formatOdometer(record.odometerReading);
             detailDate.textContent = formatDate(record.maintenanceDate);
             detailCreated.textContent = formatDateTime(record.createdAt);
+            detailTotal.textContent = formatCurrency(record.totalAmount);
             detailDescription.textContent = record.maintenanceDescription;
 
+            const billItems = record.billItems || [];
+            if (billItems.length > 0) {
+                renderGroupedBillRows(detailBillItems, billItems, record.maintenanceDescription);
+                detailBillSection.classList.remove("hidden");
+            } else {
+                detailBillSection.classList.add("hidden");
+            }
+
+            detailPrintBtn.classList.remove("hidden");
             detailLoading.classList.add("hidden");
             detailContent.classList.remove("hidden");
 
@@ -341,8 +469,10 @@
                 dateSpan.textContent = `${formatDate(visit.maintenanceDate)} • ${formatOdometer(visit.odometerReading)}`;
 
                 const badge = document.createElement("span");
-                badge.className = isCurrent ? "text-blue-700 font-medium" : "text-gray-500";
-                badge.textContent = isCurrent ? "Current Record" : visit.customerName;
+                badge.className = isCurrent ? "text-blue-700 font-medium" : "text-gray-600 font-medium";
+                badge.textContent = isCurrent
+                    ? `Current • ${formatCurrency(visit.totalAmount)}`
+                    : `${visit.customerName} • ${formatCurrency(visit.totalAmount)}`;
 
                 top.append(dateSpan, badge);
 
@@ -367,23 +497,17 @@
         detailModal.classList.add("hidden");
     }
 
-    detailBackBtn.addEventListener("click", closeDetailModal);
-    detailBackdrop.addEventListener("click", closeDetailModal);
-    document.addEventListener("keydown", (e) => {
-        if (e.key === "Escape" && !detailModal.classList.contains("hidden")) {
-            closeDetailModal();
+    detailPrintBtn.addEventListener("click", () => {
+        if (state.activeDetailRecord) {
+            openBillModal(state.activeDetailRecord);
         }
     });
+    detailBackBtn.addEventListener("click", closeDetailModal);
+    detailBackdrop.addEventListener("click", closeDetailModal);
 
-    // Add Maintenance Form
-    function resetAddForm() {
-        addForm.reset();
-        maintenanceDateInput.value = getTodayDateString();
-        clearFieldErrors();
-    }
-
+    // ---------------- PAGE 2: TWO-STEP ADD & BILL BUILDER ----------------
     function clearFieldErrors() {
-        ["vehicle-number", "customer-name", "odometer-reading", "maintenance-date", "maintenance-description"].forEach((id) => {
+        ["vehicle-number", "customer-name", "odometer-reading", "maintenance-date"].forEach((id) => {
             const errEl = document.getElementById(`err-${id}`);
             if (errEl) {
                 errEl.textContent = "";
@@ -400,13 +524,127 @@
         }
     }
 
+    function setAddStep(step) {
+        const isStep1 = step === 1;
+        step1Form.classList.toggle("hidden", !isStep1);
+        step2Form.classList.toggle("hidden", isStep1);
+
+        addStepSubtitle.textContent = isStep1
+            ? "Step 1 of 2: Enter vehicle and visit details, then click Create Bill."
+            : "Step 2 of 2: Add labour, materials, and external service charges, then submit.";
+
+        if (isStep1) {
+            stepBadge1.className = "rounded-full bg-blue-600 text-white px-3 py-1";
+            stepBadge2.className = "rounded-full bg-gray-100 text-gray-600 border border-gray-200 px-3 py-1";
+        } else {
+            stepBadge1.className = "rounded-full bg-blue-50 text-blue-700 border border-blue-200 px-3 py-1";
+            stepBadge2.className = "rounded-full bg-blue-600 text-white px-3 py-1";
+        }
+    }
+
+    function createBillRow(category, placeholder) {
+        const container = document.getElementById(`items-${category}`);
+        const row = document.createElement("div");
+        row.className = "bill-item-row grid grid-cols-1 sm:grid-cols-12 gap-2 items-center";
+        row.dataset.category = category;
+
+        const descInput = document.createElement("input");
+        descInput.type = "text";
+        descInput.maxLength = 300;
+        descInput.placeholder = placeholder;
+        descInput.className = "bill-desc sm:col-span-8 rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder-gray-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600";
+
+        const amountInput = document.createElement("input");
+        amountInput.type = "number";
+        amountInput.min = "0";
+        amountInput.step = "0.01";
+        amountInput.placeholder = "0.00";
+        amountInput.className = "bill-amount sm:col-span-3 rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-right text-gray-900 placeholder-gray-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600";
+
+        const removeBtn = document.createElement("button");
+        removeBtn.type = "button";
+        removeBtn.title = "Remove item";
+        removeBtn.textContent = "Remove";
+        removeBtn.className = "sm:col-span-1 rounded-md border border-gray-200 bg-gray-50 px-2.5 py-2 text-xs font-medium text-gray-600 hover:bg-red-50 hover:text-red-600 hover:border-red-200";
+
+        amountInput.addEventListener("input", recalculateTotals);
+        removeBtn.addEventListener("click", () => {
+            row.remove();
+            recalculateTotals();
+        });
+
+        row.append(descInput, amountInput, removeBtn);
+        container.appendChild(row);
+    }
+
+    function getCategoryPlaceholder(category) {
+        if (category === "Labour") return "e.g. Engine oil & filter service";
+        if (category === "Material") return "e.g. Engine oil 4L / Oil filter";
+        return "e.g. Radiator cleaning / Lathe workshop charges";
+    }
+
+    function seedDefaultBillRows() {
+        ["Labour", "Material", "ExternalService"].forEach((cat) => {
+            document.getElementById(`items-${cat}`).innerHTML = "";
+            createBillRow(cat, getCategoryPlaceholder(cat));
+        });
+        recalculateTotals();
+    }
+
+    function recalculateTotals() {
+        const subtotals = { Labour: 0, Material: 0, ExternalService: 0 };
+
+        document.querySelectorAll(".bill-item-row").forEach((row) => {
+            const cat = row.dataset.category;
+            const val = parseFloat(row.querySelector(".bill-amount").value);
+            if (!Number.isNaN(val) && val >= 0) {
+                subtotals[cat] += val;
+            }
+        });
+
+        document.getElementById("subtotal-Labour").textContent = formatCurrency(subtotals.Labour);
+        document.getElementById("subtotal-Material").textContent = formatCurrency(subtotals.Material);
+        document.getElementById("subtotal-ExternalService").textContent = formatCurrency(subtotals.ExternalService);
+
+        const grandTotal = subtotals.Labour + subtotals.Material + subtotals.ExternalService;
+        document.getElementById("bill-grand-total").textContent = formatCurrency(grandTotal);
+    }
+
+    document.querySelectorAll(".add-item-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const cat = btn.dataset.addCategory;
+            createBillRow(cat, getCategoryPlaceholder(cat));
+        });
+    });
+
+    function resetAllAddForms() {
+        step1Form.reset();
+        step2Form.reset();
+        maintenanceDateInput.value = getTodayDateString();
+        state.draftStep1 = null;
+        clearFieldErrors();
+        seedDefaultBillRows();
+        setAddStep(1);
+    }
+
     addClearBtn.addEventListener("click", () => {
         addSuccess.classList.add("hidden");
         addError.classList.add("hidden");
-        resetAddForm();
+        resetAllAddForms();
     });
 
-    addForm.addEventListener("submit", async (e) => {
+    step2ResetBtn.addEventListener("click", () => {
+        addSuccess.classList.add("hidden");
+        addError.classList.add("hidden");
+        resetAllAddForms();
+    });
+
+    backToStep1Btn.addEventListener("click", () => {
+        addError.classList.add("hidden");
+        setAddStep(1);
+    });
+
+    step1Form.addEventListener("submit", (e) => {
         e.preventDefault();
         clearFieldErrors();
         addSuccess.classList.add("hidden");
@@ -417,7 +655,6 @@
         const odometerRaw = odometerReadingInput.value.trim();
         const odometerReading = odometerRaw === "" ? NaN : Number(odometerRaw);
         const maintenanceDate = maintenanceDateInput.value;
-        const maintenanceDescription = maintenanceDescriptionInput.value.trim();
 
         let hasError = false;
         if (vehicleNumber.length < 2) {
@@ -436,25 +673,80 @@
             showFieldError("maintenance-date", "Maintenance date is required.");
             hasError = true;
         }
-        if (maintenanceDescription.length < 3) {
-            showFieldError("maintenance-description", "Maintenance description is required (at least 3 characters).");
-            hasError = true;
-        }
 
         if (hasError) return;
 
+        state.draftStep1 = {
+            vehicleNumber,
+            customerName,
+            odometerReading,
+            maintenanceDate
+        };
+
+        summaryVehicle.textContent = vehicleNumber.toUpperCase();
+        summaryCustomer.textContent = customerName;
+        summaryOdometer.textContent = formatOdometer(odometerReading);
+        summaryDate.textContent = formatDate(maintenanceDate);
+
+        setAddStep(2);
+    });
+
+    step2Form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        addSuccess.classList.add("hidden");
+        addError.classList.add("hidden");
+
+        if (!state.draftStep1) {
+            setAddStep(1);
+            return;
+        }
+
+        const billItems = [];
+        let validationError = "";
+
+        document.querySelectorAll(".bill-item-row").forEach((row) => {
+            const category = row.dataset.category;
+            const description = row.querySelector(".bill-desc").value.trim();
+            const amountRaw = row.querySelector(".bill-amount").value.trim();
+
+            if (!description && !amountRaw) {
+                return; // ignore completely blank rows
+            }
+            if (!description) {
+                validationError = "Please enter a description for every bill item with an amount.";
+                return;
+            }
+            const amount = amountRaw === "" ? 0 : Number(amountRaw);
+            if (Number.isNaN(amount) || amount < 0) {
+                validationError = "All bill item amounts must be 0 or greater.";
+                return;
+            }
+
+            billItems.push({ category, description, amount });
+        });
+
+        if (validationError) {
+            addError.textContent = validationError;
+            addError.classList.remove("hidden");
+            return;
+        }
+
+        if (billItems.length === 0) {
+            addError.textContent = "Please add at least one labour, material, or external service item.";
+            addError.classList.remove("hidden");
+            return;
+        }
+
         addSubmitBtn.disabled = true;
-        addSubmitBtn.textContent = "Saving...";
+        addSubmitBtn.textContent = "Saving Record...";
 
         try {
             const response = await window.AuthService.authFetch("/api/maintenance", {
                 method: "POST",
                 body: JSON.stringify({
-                    vehicleNumber,
-                    customerName,
-                    odometerReading,
-                    maintenanceDate,
-                    maintenanceDescription
+                    ...state.draftStep1,
+                    maintenanceDescription: maintenanceNotesInput.value.trim(),
+                    billItems
                 })
             });
 
@@ -464,24 +756,71 @@
                 throw new Error(data.detail || data.message || "Failed to save maintenance record.");
             }
 
-            resetAddForm();
-            addSuccess.textContent = `Maintenance record for ${data.vehicleNumber} saved successfully.`;
+            resetAllAddForms();
+            addSuccess.textContent = `Maintenance record & bill for ${data.vehicleNumber} saved successfully.`;
             addSuccess.classList.remove("hidden");
 
-            if (redirectAfterSaveCheckbox.checked) {
-                state.currentPage = 1;
-                switchPage("records");
-            }
+            openBillModal(data);
         } catch (err) {
             addError.textContent = err.message || "An error occurred while saving the maintenance record.";
             addError.classList.remove("hidden");
         } finally {
             addSubmitBtn.disabled = false;
-            addSubmitBtn.textContent = "Submit Record";
+            addSubmitBtn.textContent = "Submit & Save Record";
         }
     });
 
-    // Initialize default date and load records
-    maintenanceDateInput.value = getTodayDateString();
+    // ---------------- PRINT BILL MODAL ----------------
+    function openBillModal(record) {
+        const billNo = `HAW-${String(record.id).padStart(5, "0")}`;
+        billInvoiceNo.textContent = `Bill #${billNo}`;
+        billDateLabel.textContent = `Issued: ${formatDateTime(record.createdAt)}`;
+        billVehicle.textContent = record.vehicleNumber;
+        billCustomer.textContent = record.customerName;
+        billOdometer.textContent = formatOdometer(record.odometerReading);
+        billServiceDate.textContent = formatDate(record.maintenanceDate);
+
+        const items = record.billItems || [];
+        const subtotals = renderGroupedBillRows(billItemsTbody, items, record.maintenanceDescription);
+
+        const computedTotal = subtotals.Labour + subtotals.Material + subtotals.ExternalService;
+        const grandTotal = items.length > 0 ? computedTotal : Number(record.totalAmount || 0);
+
+        billSubLabour.textContent = formatNumber(subtotals.Labour);
+        billSubMaterial.textContent = formatNumber(subtotals.Material);
+        billSubExternal.textContent = formatNumber(subtotals.ExternalService);
+        billGrandTotal.textContent = formatCurrency(grandTotal);
+
+        const notesMatch = (record.maintenanceDescription || "").match(/Notes:\s*([\s\S]*)$/i);
+        if (notesMatch && notesMatch[1].trim()) {
+            billNotesText.textContent = notesMatch[1].trim();
+            billNotesWrap.classList.remove("hidden");
+        } else {
+            billNotesWrap.classList.add("hidden");
+        }
+
+        billModal.classList.remove("hidden");
+    }
+
+    function closeBillModal() {
+        billModal.classList.add("hidden");
+    }
+
+    billPrintBtn.addEventListener("click", () => window.print());
+    billCloseBtn.addEventListener("click", closeBillModal);
+    billModalBackdrop.addEventListener("click", closeBillModal);
+
+    document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") {
+            if (!billModal.classList.contains("hidden")) {
+                closeBillModal();
+            } else if (!detailModal.classList.contains("hidden")) {
+                closeDetailModal();
+            }
+        }
+    });
+
+    // Initialize defaults
+    resetAllAddForms();
     loadRecords();
 })();

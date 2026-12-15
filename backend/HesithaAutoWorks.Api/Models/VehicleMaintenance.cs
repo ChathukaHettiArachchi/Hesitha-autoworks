@@ -9,6 +9,7 @@ public sealed class VehicleMaintenance
     public int? OdometerReading { get; set; }
     public DateTime MaintenanceDate { get; set; }
     public string MaintenanceDescription { get; set; } = string.Empty;
+    public decimal TotalAmount { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
 }
