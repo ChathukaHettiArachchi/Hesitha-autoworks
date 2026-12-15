@@ -1,0 +1,20 @@
+# .NET build & publish outputs
+bin/
+obj/
+publish/
+*.user
+*.suo
+*.cache
+.vs/
+
+# Sensitive local configuration & secrets
+appsettings.Development.json
+appsettings.*.local.json
+.env
+*.pfx
+*.key
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
