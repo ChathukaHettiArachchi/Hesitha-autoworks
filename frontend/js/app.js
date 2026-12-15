@@ -23,6 +23,7 @@
     const searchForm = document.getElementById("search-form");
     const searchInput = document.getElementById("search-input");
     const dateFilterInput = document.getElementById("date-filter");
+    const resetDateBtn = document.getElementById("reset-date-btn");
     const clearFiltersBtn = document.getElementById("clear-filters-btn");
     const refreshBtn = document.getElementById("refresh-btn");
     const recordsTbody = document.getElementById("records-tbody");
@@ -358,21 +359,49 @@
         paginationBar.classList.remove("hidden");
     }
 
-    searchForm.addEventListener("submit", (e) => {
-        e.preventDefault();
+    let searchDebounceTimer = null;
+
+    function updateResetDateButton() {
+        resetDateBtn.disabled = !dateFilterInput.value;
+    }
+
+    function applyFiltersAndLoad() {
         state.searchQuery = searchInput.value.trim();
         state.dateFilter = dateFilterInput.value;
         state.currentPage = 1;
+        updateResetDateButton();
         loadRecords();
+    }
+
+    searchForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        clearTimeout(searchDebounceTimer);
+        applyFiltersAndLoad();
+    });
+
+    searchInput.addEventListener("input", () => {
+        clearTimeout(searchDebounceTimer);
+        searchDebounceTimer = setTimeout(() => {
+            applyFiltersAndLoad();
+        }, 300);
+    });
+
+    dateFilterInput.addEventListener("change", () => {
+        clearTimeout(searchDebounceTimer);
+        applyFiltersAndLoad();
+    });
+
+    resetDateBtn.addEventListener("click", () => {
+        if (!dateFilterInput.value) return;
+        dateFilterInput.value = "";
+        applyFiltersAndLoad();
     });
 
     clearFiltersBtn.addEventListener("click", () => {
+        clearTimeout(searchDebounceTimer);
         searchInput.value = "";
         dateFilterInput.value = "";
-        state.searchQuery = "";
-        state.dateFilter = "";
-        state.currentPage = 1;
-        loadRecords();
+        applyFiltersAndLoad();
     });
 
     refreshBtn.addEventListener("click", () => loadRecords());
@@ -821,6 +850,7 @@
     });
 
     // Initialize defaults
+    updateResetDateButton();
     resetAllAddForms();
     loadRecords();
 })();
