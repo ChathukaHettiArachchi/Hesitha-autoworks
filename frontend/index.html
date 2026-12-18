@@ -10,11 +10,11 @@
             body * {
                 visibility: hidden !important;
             }
-            #bill-modal,
-            #bill-modal * {
+            body:not(.printing-report) #bill-modal,
+            body:not(.printing-report) #bill-modal * {
                 visibility: visible !important;
             }
-            #bill-modal {
+            body:not(.printing-report) #bill-modal {
                 position: fixed !important;
                 inset: 0 !important;
                 background: #ffffff !important;
@@ -36,6 +36,25 @@
                 max-height: none !important;
                 overflow: visible !important;
                 padding: 0 !important;
+            }
+
+            body.printing-report #report-printable,
+            body.printing-report #report-printable * {
+                visibility: visible !important;
+            }
+            body.printing-report #report-printable {
+                position: absolute !important;
+                left: 0 !important;
+                top: 0 !important;
+                width: 100% !important;
+                border: none !important;
+                box-shadow: none !important;
+                padding: 0 !important;
+                margin: 0 !important;
+            }
+            .report-visit-card {
+                break-inside: avoid;
+                page-break-inside: avoid;
             }
         }
     </style>
@@ -123,6 +142,13 @@
                     >
                         Refresh
                     </button>
+                    <button
+                        id="open-reports-btn"
+                        type="button"
+                        class="inline-flex items-center justify-center gap-1.5 rounded-md border border-blue-600 bg-blue-50 px-3.5 py-1.5 text-sm font-medium text-blue-700 hover:bg-blue-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                    >
+                        Reports
+                    </button>
                 </div>
             </div>
 
@@ -209,6 +235,144 @@
                         >
                             Next
                         </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- PAGE 3: Vehicle Maintenance Reports -->
+        <section id="page-reports" class="hidden" aria-labelledby="reports-heading">
+            <!-- Sub-view A: Distinct Vehicles List (No Duplicates) -->
+            <div id="reports-list-view">
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+                    <div>
+                        <h2 id="reports-heading" class="text-xl font-semibold text-gray-900">
+                            Vehicle Maintenance Reports
+                        </h2>
+                        <p class="text-xs text-gray-500 mt-0.5">
+                            Select a vehicle below to view and print its complete maintenance report (no duplicate vehicles).
+                        </p>
+                    </div>
+                    <button
+                        id="reports-back-records-btn"
+                        type="button"
+                        class="rounded-md border border-gray-300 bg-white px-3.5 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-600 self-start sm:self-auto"
+                    >
+                        &larr; Back to Records
+                    </button>
+                </div>
+
+                <!-- Vehicle Search Bar -->
+                <div class="bg-gray-50 border border-gray-200 rounded-lg p-4 mb-5">
+                    <div class="flex flex-col sm:flex-row gap-3 items-end">
+                        <div class="flex-1 w-full">
+                            <label for="reports-search-input" class="block text-xs font-medium text-gray-700 mb-1">
+                                Search Vehicle or Customer
+                            </label>
+                            <input
+                                id="reports-search-input"
+                                type="text"
+                                placeholder="Type vehicle number or customer name..."
+                                class="block w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder-gray-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600"
+                            />
+                        </div>
+                        <button
+                            id="reports-refresh-btn"
+                            type="button"
+                            class="rounded-md border border-gray-300 bg-white px-3.5 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                        >
+                            Refresh
+                        </button>
+                    </div>
+                </div>
+
+                <div id="reports-error" class="hidden mb-4 rounded-md bg-red-50 border border-red-200 p-3 text-sm text-red-700" role="alert"></div>
+
+                <div class="border border-gray-200 rounded-lg overflow-hidden bg-white">
+                    <div class="overflow-x-auto">
+                        <table class="min-w-full divide-y divide-gray-200 text-sm">
+                            <thead class="bg-gray-50">
+                                <tr>
+                                    <th scope="col" class="px-4 py-3 text-left font-medium text-gray-700">Vehicle Number</th>
+                                    <th scope="col" class="px-4 py-3 text-left font-medium text-gray-700">Customer Name</th>
+                                    <th scope="col" class="px-4 py-3 text-left font-medium text-gray-700">Latest Service Date</th>
+                                    <th scope="col" class="px-4 py-3 text-center font-medium text-gray-700">Total Visits</th>
+                                    <th scope="col" class="px-4 py-3 text-right font-medium text-gray-700">Total Spent</th>
+                                </tr>
+                            </thead>
+                            <tbody id="reports-tbody" class="divide-y divide-gray-200 bg-white"></tbody>
+                        </table>
+                    </div>
+                    <div id="reports-empty" class="hidden py-12 px-4 text-center">
+                        <p id="reports-empty-text" class="text-sm text-gray-600">No vehicles found.</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Sub-view B: Complete Vehicle Maintenance Report -->
+            <div id="reports-detail-view" class="hidden">
+                <div class="no-print flex flex-wrap items-center justify-between gap-3 mb-5">
+                    <button
+                        id="report-back-list-btn"
+                        type="button"
+                        class="rounded-md border border-gray-300 bg-white px-3.5 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                    >
+                        &larr; Back to Vehicle List
+                    </button>
+                    <button
+                        id="report-print-btn"
+                        type="button"
+                        class="rounded-md bg-blue-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                    >
+                        Print Report
+                    </button>
+                </div>
+
+                <div id="report-detail-loading" class="hidden py-12 text-center text-sm text-gray-600">
+                    Loading full vehicle maintenance report...
+                </div>
+
+                <div id="report-detail-error" class="hidden mb-4 rounded-md bg-red-50 border border-red-200 p-3 text-sm text-red-700" role="alert"></div>
+
+                <!-- Printable Report Document -->
+                <div id="report-printable" class="hidden bg-white border border-gray-200 rounded-lg p-6 sm:p-8 space-y-6">
+                    <!-- Report Header -->
+                    <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between border-b border-gray-300 pb-5 gap-3">
+                        <div>
+                            <h2 class="text-xl font-bold tracking-tight text-gray-900">HESITHA AUTO WORKS</h2>
+                            <p class="text-sm text-gray-600 mt-0.5">Complete Vehicle Maintenance History Report</p>
+                        </div>
+                        <div class="text-left sm:text-right text-xs text-gray-600 space-y-0.5">
+                            <p id="report-generated-date"></p>
+                            <p id="report-total-visits" class="font-medium text-gray-900"></p>
+                        </div>
+                    </div>
+
+                    <!-- Vehicle Overview -->
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 bg-gray-50 border border-gray-200 rounded-md p-4 text-sm">
+                        <div>
+                            <span class="block text-xs text-gray-500">Vehicle Number</span>
+                            <strong id="report-vehicle" class="text-gray-900"></strong>
+                        </div>
+                        <div>
+                            <span class="block text-xs text-gray-500">Customer Name</span>
+                            <strong id="report-customer" class="text-gray-900"></strong>
+                        </div>
+                        <div>
+                            <span class="block text-xs text-gray-500">Total Service Visits</span>
+                            <strong id="report-visits-count" class="text-gray-900"></strong>
+                        </div>
+                        <div>
+                            <span class="block text-xs text-gray-500">Cumulative Total</span>
+                            <strong id="report-grand-total" class="text-blue-700"></strong>
+                        </div>
+                    </div>
+
+                    <!-- Individual Maintenance Visits (Spaced cleanly for multi-page reading & printing) -->
+                    <div id="report-visits-container" class="space-y-8"></div>
+
+                    <div class="border-t border-gray-200 pt-4 text-center text-xs text-gray-500">
+                        End of Vehicle Maintenance Report &mdash; Hesitha Auto Works
                     </div>
                 </div>
             </div>

@@ -87,6 +87,15 @@ public sealed class MaintenanceDetailDto
     public IReadOnlyList<BillItemDto> BillItems { get; set; } = Array.Empty<BillItemDto>();
 }
 
+public sealed class VehicleSummaryDto
+{
+    public string VehicleNumber { get; set; } = string.Empty;
+    public string CustomerName { get; set; } = string.Empty;
+    public DateTime LastMaintenanceDate { get; set; }
+    public int TotalVisits { get; set; }
+    public decimal TotalSpent { get; set; }
+}
+
 public sealed class PagedResult<T>
 {
     public IReadOnlyList<T> Items { get; set; } = Array.Empty<T>();

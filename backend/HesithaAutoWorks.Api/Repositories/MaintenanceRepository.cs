@@ -93,6 +93,17 @@ public sealed class MaintenanceRepository : IMaintenanceRepository
             FROM dbo.VehicleMaintenance
             WHERE NormalizedVehicleNumber = @NormalizedVehicleNumber
             ORDER BY MaintenanceDate DESC, Id DESC;
+
+            SELECT
+                bi.Id,
+                bi.MaintenanceId,
+                bi.Category,
+                bi.Description,
+                bi.Amount
+            FROM dbo.MaintenanceBillItems bi
+            INNER JOIN dbo.VehicleMaintenance vm ON vm.Id = bi.MaintenanceId
+            WHERE vm.NormalizedVehicleNumber = @NormalizedVehicleNumber
+            ORDER BY bi.Id ASC;
             """;
 
         using var connection = _connectionFactory.CreateConnection();
@@ -101,7 +112,97 @@ public sealed class MaintenanceRepository : IMaintenanceRepository
             new { NormalizedVehicleNumber = normalized },
             cancellationToken: cancellationToken);
 
-        var rows = await connection.QueryAsync<MaintenanceDetailDto>(command);
+        using var multi = await connection.QueryMultipleAsync(command);
+        var records = (await multi.ReadAsync<MaintenanceDetailDto>()).AsList();
+        var items = (await multi.ReadAsync<BillItemWithParent>()).AsList();
+
+        var itemsByMaintenance = items
+            .GroupBy(i => i.MaintenanceId)
+            .ToDictionary(
+                g => g.Key,
+                g => (IReadOnlyList<BillItemDto>)g.Select(x => new BillItemDto
+                {
+                    Id = x.Id,
+                    Category = x.Category,
+                    Description = x.Description,
+                    Amount = x.Amount
+                }).ToList());
+
+        foreach (var record in records)
+        {
+            if (itemsByMaintenance.TryGetValue(record.Id, out var billItems))
+            {
+                record.BillItems = billItems;
+            }
+        }
+
+        return records;
+    }
+
+    public async Task<IReadOnlyList<VehicleSummaryDto>> GetDistinctVehiclesAsync(
+        string? query = null,
+        CancellationToken cancellationToken = default)
+    {
+        var whereBuilder = new StringBuilder("WHERE 1 = 1");
+        var parameters = new DynamicParameters();
+
+        if (!string.IsNullOrWhiteSpace(query))
+        {
+            string trimmed = query.Trim();
+            string normalizedQuery = NormalizeForSearch(trimmed);
+
+            whereBuilder.Append("""
+                 AND (
+                    VehicleNumber LIKE @LikeQuery
+                    OR NormalizedVehicleNumber LIKE @NormalizedLikeQuery
+                    OR CustomerName LIKE @LikeQuery
+                )
+                """);
+            parameters.Add("LikeQuery", $"%{EscapeLike(trimmed)}%");
+            parameters.Add("NormalizedLikeQuery", $"%{EscapeLike(normalizedQuery)}%");
+        }
+
+        string sql = $"""
+            WITH Ranked AS (
+                SELECT
+                    NormalizedVehicleNumber,
+                    VehicleNumber,
+                    CustomerName,
+                    MaintenanceDate,
+                    TotalAmount,
+                    ROW_NUMBER() OVER (
+                        PARTITION BY NormalizedVehicleNumber
+                        ORDER BY MaintenanceDate DESC, Id DESC
+                    ) AS rn
+                FROM dbo.VehicleMaintenance
+                {whereBuilder}
+            ),
+            Aggregated AS (
+                SELECT
+                    NormalizedVehicleNumber,
+                    MAX(MaintenanceDate) AS LastMaintenanceDate,
+                    COUNT(*) AS TotalVisits,
+                    SUM(TotalAmount) AS TotalSpent
+                FROM dbo.VehicleMaintenance
+                {whereBuilder}
+                GROUP BY NormalizedVehicleNumber
+            )
+            SELECT
+                r.VehicleNumber,
+                r.CustomerName,
+                a.LastMaintenanceDate,
+                a.TotalVisits,
+                a.TotalSpent
+            FROM Aggregated a
+            INNER JOIN Ranked r
+                ON r.NormalizedVehicleNumber = a.NormalizedVehicleNumber
+               AND r.rn = 1
+            ORDER BY a.LastMaintenanceDate DESC, r.VehicleNumber ASC;
+            """;
+
+        using var connection = _connectionFactory.CreateConnection();
+        var command = new CommandDefinition(sql, parameters, cancellationToken: cancellationToken);
+        var rows = await connection.QueryAsync<VehicleSummaryDto>(command);
         return rows.AsList();
     }
 
@@ -288,6 +389,15 @@ public sealed class MaintenanceRepository : IMaintenanceRepository
             Page = page,
             PageSize = pageSize
         };
+    }
+
+    private sealed class BillItemWithParent
+    {
+        public int Id { get; set; }
+        public int MaintenanceId { get; set; }
+        public string Category { get; set; } = string.Empty;
+        public string Description { get; set; } = string.Empty;
+        public decimal Amount { get; set; }
     }
 
     private static string BuildMaintenanceDescription(string? notes, IReadOnlyList<BillItemRequest> items)

@@ -23,6 +23,10 @@ public interface IMaintenanceRepository
         string vehicleNumber,
         CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<VehicleSummaryDto>> GetDistinctVehiclesAsync(
+        string? query = null,
+        CancellationToken cancellationToken = default);
+
     Task<MaintenanceDetailDto> CreateAsync(
         CreateMaintenanceRequest request,
         CancellationToken cancellationToken = default);

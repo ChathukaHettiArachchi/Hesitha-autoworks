@@ -58,6 +58,16 @@ public sealed class MaintenanceController : ControllerBase
         return Ok(record);
     }
 
+    [HttpGet("vehicles")]
+    [ProducesResponseType(typeof(IReadOnlyList<VehicleSummaryDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<VehicleSummaryDto>>> GetDistinctVehicles(
+        [FromQuery] string? query = null,
+        CancellationToken cancellationToken = default)
+    {
+        var vehicles = await _maintenanceRepository.GetDistinctVehiclesAsync(query, cancellationToken);
+        return Ok(vehicles);
+    }
+
     [HttpGet("vehicle/{vehicleNumber}")]
     [ProducesResponseType(typeof(IReadOnlyList<MaintenanceDetailDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]

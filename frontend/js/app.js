@@ -18,6 +18,7 @@
     const navTabs = document.querySelectorAll(".nav-tab");
     const pageRecords = document.getElementById("page-records");
     const pageAdd = document.getElementById("page-add");
+    const pageReports = document.getElementById("page-reports");
 
     // Records page elements
     const searchForm = document.getElementById("search-form");
@@ -26,6 +27,7 @@
     const resetDateBtn = document.getElementById("reset-date-btn");
     const clearFiltersBtn = document.getElementById("clear-filters-btn");
     const refreshBtn = document.getElementById("refresh-btn");
+    const openReportsBtn = document.getElementById("open-reports-btn");
     const recordsTbody = document.getElementById("records-tbody");
     const recordsEmpty = document.getElementById("records-empty");
     const recordsEmptyText = document.getElementById("records-empty-text");
@@ -100,6 +102,30 @@
     const billGrandTotal = document.getElementById("bill-modal-grand-total");
     const billNotesWrap = document.getElementById("bill-notes-wrap");
     const billNotesText = document.getElementById("bill-notes-text");
+
+    // Reports page elements
+    const reportsListView = document.getElementById("reports-list-view");
+    const reportsDetailView = document.getElementById("reports-detail-view");
+    const reportsBackRecordsBtn = document.getElementById("reports-back-records-btn");
+    const reportsSearchInput = document.getElementById("reports-search-input");
+    const reportsRefreshBtn = document.getElementById("reports-refresh-btn");
+    const reportsError = document.getElementById("reports-error");
+    const reportsTbody = document.getElementById("reports-tbody");
+    const reportsEmpty = document.getElementById("reports-empty");
+    const reportsEmptyText = document.getElementById("reports-empty-text");
+
+    const reportBackListBtn = document.getElementById("report-back-list-btn");
+    const reportPrintBtn = document.getElementById("report-print-btn");
+    const reportDetailLoading = document.getElementById("report-detail-loading");
+    const reportDetailError = document.getElementById("report-detail-error");
+    const reportPrintable = document.getElementById("report-printable");
+    const reportGeneratedDate = document.getElementById("report-generated-date");
+    const reportTotalVisits = document.getElementById("report-total-visits");
+    const reportVehicle = document.getElementById("report-vehicle");
+    const reportCustomer = document.getElementById("report-customer");
+    const reportVisitsCount = document.getElementById("report-visits-count");
+    const reportGrandTotal = document.getElementById("report-grand-total");
+    const reportVisitsContainer = document.getElementById("report-visits-container");
 
     const state = {
         currentPage: 1,
@@ -222,11 +248,15 @@
 
     function switchPage(pageName) {
         const isRecords = pageName === "records";
+        const isAdd = pageName === "add";
+        const isReports = pageName === "reports";
+
         pageRecords.classList.toggle("hidden", !isRecords);
-        pageAdd.classList.toggle("hidden", isRecords);
+        pageAdd.classList.toggle("hidden", !isAdd);
+        pageReports.classList.toggle("hidden", !isReports);
 
         navTabs.forEach((tab) => {
-            const active = tab.dataset.page === pageName;
+            const active = tab.dataset.page === pageName || (isReports && tab.dataset.page === "records");
             const titleEl = tab.querySelector("span:first-child");
             const badgeEl = tab.querySelector("span:last-child");
 
@@ -249,6 +279,9 @@
 
         if (isRecords) {
             loadRecords();
+        } else if (isReports) {
+            showReportsList();
+            loadReportVehicles();
         }
     }
 
@@ -835,9 +868,250 @@
         billModal.classList.add("hidden");
     }
 
-    billPrintBtn.addEventListener("click", () => window.print());
+    billPrintBtn.addEventListener("click", () => {
+        document.body.classList.remove("printing-report");
+        window.print();
+    });
     billCloseBtn.addEventListener("click", closeBillModal);
     billModalBackdrop.addEventListener("click", closeBillModal);
+
+    // ---------------- PAGE 3: REPORTS ----------------
+    let reportsSearchTimer = null;
+
+    function showReportsList() {
+        reportsListView.classList.remove("hidden");
+        reportsDetailView.classList.add("hidden");
+    }
+
+    function showReportsDetail() {
+        reportsListView.classList.add("hidden");
+        reportsDetailView.classList.remove("hidden");
+    }
+
+    async function loadReportVehicles() {
+        reportsError.classList.add("hidden");
+        reportsTbody.innerHTML = "";
+        reportsEmpty.classList.remove("hidden");
+        reportsEmptyText.textContent = "Loading vehicles...";
+
+        const q = reportsSearchInput.value.trim();
+        const url = q
+            ? `/api/maintenance/vehicles?query=${encodeURIComponent(q)}`
+            : "/api/maintenance/vehicles";
+
+        try {
+            const response = await window.AuthService.authFetch(url);
+            const vehicles = await response.json();
+            if (!response.ok) {
+                throw new Error(vehicles.detail || vehicles.message || "Failed to load vehicle list.");
+            }
+
+            if (!vehicles || vehicles.length === 0) {
+                reportsEmpty.classList.remove("hidden");
+                reportsEmptyText.textContent = q
+                    ? "No vehicles match your search."
+                    : "No maintenance records available yet.";
+                return;
+            }
+
+            reportsEmpty.classList.add("hidden");
+            reportsTbody.innerHTML = "";
+
+            vehicles.forEach((v) => {
+                const tr = document.createElement("tr");
+                tr.className = "hover:bg-blue-50/40 cursor-pointer transition-colors";
+                tr.tabIndex = 0;
+
+                const tdVeh = document.createElement("td");
+                tdVeh.className = "px-4 py-3 font-medium text-blue-700 whitespace-nowrap";
+                tdVeh.textContent = v.vehicleNumber;
+
+                const tdCust = document.createElement("td");
+                tdCust.className = "px-4 py-3 text-gray-900";
+                tdCust.textContent = v.customerName;
+
+                const tdDate = document.createElement("td");
+                tdDate.className = "px-4 py-3 text-gray-600 whitespace-nowrap";
+                tdDate.textContent = formatDate(v.lastMaintenanceDate);
+
+                const tdCount = document.createElement("td");
+                tdCount.className = "px-4 py-3 text-center text-gray-700 font-medium";
+                tdCount.textContent = String(v.totalVisits);
+
+                const tdTotal = document.createElement("td");
+                tdTotal.className = "px-4 py-3 text-right font-medium text-gray-900 whitespace-nowrap";
+                tdTotal.textContent = formatCurrency(v.totalSpent);
+
+                tr.append(tdVeh, tdCust, tdDate, tdCount, tdTotal);
+                tr.addEventListener("click", () => openVehicleReport(v.vehicleNumber));
+                tr.addEventListener("keydown", (e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        openVehicleReport(v.vehicleNumber);
+                    }
+                });
+
+                reportsTbody.appendChild(tr);
+            });
+        } catch (err) {
+            reportsEmpty.classList.add("hidden");
+            reportsError.textContent = err.message || "Unable to load vehicles.";
+            reportsError.classList.remove("hidden");
+        }
+    }
+
+    async function openVehicleReport(vehicleNumber) {
+        showReportsDetail();
+        reportDetailLoading.classList.remove("hidden");
+        reportDetailError.classList.add("hidden");
+        reportPrintable.classList.add("hidden");
+        reportVisitsContainer.innerHTML = "";
+
+        try {
+            const response = await window.AuthService.authFetch(
+                `/api/maintenance/vehicle/${encodeURIComponent(vehicleNumber)}`
+            );
+            const visits = await response.json();
+            if (!response.ok) {
+                throw new Error(visits.detail || visits.message || "Failed to load vehicle report.");
+            }
+
+            if (!visits || visits.length === 0) {
+                throw new Error("No maintenance records found for this vehicle.");
+            }
+
+            const latest = visits[0];
+            const cumulativeTotal = visits.reduce((sum, v) => sum + Number(v.totalAmount || 0), 0);
+
+            reportGeneratedDate.textContent = `Generated: ${formatDateTime(new Date().toISOString())}`;
+            reportTotalVisits.textContent = `Total Visits: ${visits.length}`;
+            reportVehicle.textContent = latest.vehicleNumber;
+            reportCustomer.textContent = latest.customerName;
+            reportVisitsCount.textContent = String(visits.length);
+            reportGrandTotal.textContent = formatCurrency(cumulativeTotal);
+
+            visits.forEach((visit, index) => {
+                const visitNumber = visits.length - index;
+                const card = document.createElement("div");
+                card.className = "report-visit-card border border-gray-300 rounded-lg overflow-hidden bg-white";
+
+                // Visit Header
+                const header = document.createElement("div");
+                header.className = "bg-gray-50 border-b border-gray-200 px-5 py-3.5 flex flex-wrap items-center justify-between gap-2";
+
+                const left = document.createElement("div");
+                left.className = "flex flex-wrap items-center gap-3 text-sm";
+
+                const title = document.createElement("span");
+                title.className = "font-semibold text-gray-900";
+                title.textContent = `Visit #${visitNumber} — ${formatDate(visit.maintenanceDate)}`;
+
+                const billRef = document.createElement("span");
+                billRef.className = "text-xs text-gray-500";
+                billRef.textContent = `Bill #HAW-${String(visit.id).padStart(5, "0")}`;
+
+                const odo = document.createElement("span");
+                odo.className = "text-xs font-medium text-gray-700 bg-white border border-gray-200 rounded px-2 py-0.5";
+                odo.textContent = `Odometer: ${formatOdometer(visit.odometerReading)}`;
+
+                left.append(title, billRef, odo);
+
+                const right = document.createElement("span");
+                right.className = "text-sm font-semibold text-blue-700";
+                right.textContent = formatCurrency(visit.totalAmount);
+
+                header.append(left, right);
+                card.appendChild(header);
+
+                // Visit Body
+                const body = document.createElement("div");
+                body.className = "p-5 space-y-4";
+
+                const items = visit.billItems || [];
+                const table = document.createElement("table");
+                table.className = "w-full border-collapse text-xs";
+                table.innerHTML = `
+                    <thead>
+                        <tr class="border-b border-gray-300 text-left text-gray-600">
+                            <th class="py-2 px-3 font-semibold w-10">#</th>
+                            <th class="py-2 px-3 font-semibold">Description</th>
+                            <th class="py-2 px-3 font-semibold text-right w-32">Amount (LKR)</th>
+                        </tr>
+                    </thead>
+                `;
+                const tbody = document.createElement("tbody");
+                tbody.className = "divide-y divide-gray-200";
+                const subtotals = renderGroupedBillRows(tbody, items, visit.maintenanceDescription);
+                table.appendChild(tbody);
+                body.appendChild(table);
+
+                // Visit Subtotals & Notes
+                const footer = document.createElement("div");
+                footer.className = "pt-3 border-t border-gray-200 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 text-xs";
+
+                const notesDiv = document.createElement("div");
+                notesDiv.className = "text-gray-600 flex-1";
+                const notesMatch = (visit.maintenanceDescription || "").match(/Notes:\s*([\s\S]*)$/i);
+                if (notesMatch && notesMatch[1].trim()) {
+                    const label = document.createElement("strong");
+                    label.className = "text-gray-800 block mb-0.5";
+                    label.textContent = "Notes / Remarks:";
+                    const text = document.createElement("span");
+                    text.className = "whitespace-pre-wrap";
+                    text.textContent = notesMatch[1].trim();
+                    notesDiv.append(label, text);
+                } else {
+                    notesDiv.textContent = `Customer: ${visit.customerName}`;
+                }
+
+                const totalsDiv = document.createElement("div");
+                totalsDiv.className = "sm:w-56 space-y-1";
+                const visitTotal = items.length > 0
+                    ? subtotals.Labour + subtotals.Material + subtotals.ExternalService
+                    : Number(visit.totalAmount || 0);
+
+                totalsDiv.innerHTML = `
+                    <div class="flex justify-between text-gray-600"><span>Labour</span><span>${formatNumber(subtotals.Labour)}</span></div>
+                    <div class="flex justify-between text-gray-600"><span>Materials</span><span>${formatNumber(subtotals.Material)}</span></div>
+                    <div class="flex justify-between text-gray-600"><span>External Services</span><span>${formatNumber(subtotals.ExternalService)}</span></div>
+                    <div class="flex justify-between border-t border-gray-300 pt-1.5 font-semibold text-gray-900"><span>Visit Total</span><span>${formatCurrency(visitTotal)}</span></div>
+                `;
+
+                footer.append(notesDiv, totalsDiv);
+                body.appendChild(footer);
+                card.appendChild(body);
+                reportVisitsContainer.appendChild(card);
+            });
+
+            reportDetailLoading.classList.add("hidden");
+            reportPrintable.classList.remove("hidden");
+        } catch (err) {
+            reportDetailLoading.classList.add("hidden");
+            reportDetailError.textContent = err.message || "Unable to load vehicle report.";
+            reportDetailError.classList.remove("hidden");
+        }
+    }
+
+    openReportsBtn.addEventListener("click", () => switchPage("reports"));
+    reportsBackRecordsBtn.addEventListener("click", () => switchPage("records"));
+    reportBackListBtn.addEventListener("click", () => showReportsList());
+    reportsRefreshBtn.addEventListener("click", () => loadReportVehicles());
+
+    reportsSearchInput.addEventListener("input", () => {
+        clearTimeout(reportsSearchTimer);
+        reportsSearchTimer = setTimeout(() => {
+            loadReportVehicles();
+        }, 300);
+    });
+
+    reportPrintBtn.addEventListener("click", () => {
+        document.body.classList.add("printing-report");
+        window.print();
+    });
+
+    window.addEventListener("afterprint", () => {
+        document.body.classList.remove("printing-report");
+    });
 
     document.addEventListener("keydown", (e) => {
         if (e.key === "Escape") {
